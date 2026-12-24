@@ -15,6 +15,10 @@ public final class Native {
         if (!iface.isInterface()) {
             throw new IllegalArgumentException("Expected interface, got: " + iface.getName());
         }
+        //global - плюс доступна всем потокам, минус память не возращается.
+        //auto - плюс доступна всем потокам, управляется gc
+        //confined - полное управление разрабом, принадлежит потоку, который вызвал, сами закрываем
+        //shared - полное управление разрабом, но доступна между потоками, нужно закрывать но плюс закрываем из любого треда
         Arena arena = Arena.ofAuto(); // GC освободит, когда прокси станет недостижим
         SymbolLookup lookup = SymbolLookup.libraryLookup(libraryName, arena);
 
@@ -27,11 +31,17 @@ public final class Native {
             MemorySegment symbol = lookup.find(nativeName)
                     .orElseThrow(() -> new NativeSymbolNotFoundException(nativeName));
             FunctionDescriptor desc = descriptorOf(m);     // по типам параметров/результата
+            /*
+            * Linker — это интерфейс из java.lang.foreign, представляющий ABI платформы (Application Binary Interface). Linker.nativeLinker() возвращает линкер для нативной платформы, на которой запущена JVM:
+            на Linux x86-64 — System V AMD64 ABI,
+            на macOS x86-64/arm64 — Mach-O ABI,
+            на Windows x86-64 — Microsoft x64 ABI.
+            * */
             MethodHandle mh = Linker.nativeLinker().downcallHandle(symbol, desc);
             handles.put(m, mh);
         }
-        //throw new UnsupportedOperationException("TODO");
         var handler = new NativeInvocationHandler(handles, arena);
+        //Proxy в рантайм создает класс(интерфейс)
         return iface.cast(Proxy.newProxyInstance(
                 iface.getClassLoader(),
                 new Class<?>[]{iface},

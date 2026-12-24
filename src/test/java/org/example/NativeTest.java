@@ -45,6 +45,21 @@ public class NativeTest {
     }
 
     @Test
+    void multipleLibrariesWorkSimultaneously() {
+        ExampleLibrary example = Native.load(System.getProperty("example.library"), ExampleLibrary.class);
+        MathLibrary math = Native.load("libm.so.6", MathLibrary.class);
+
+        assertEquals(16.0, example.calculate(2, 3.5, 4.0f), 1e-9);
+        assertEquals(4.0, math.sqrt(16.0), 1e-9);
+        assertEquals(1024.0, math.pow(2, 10), 1e-9);
+    }
+
+    public interface MathLibrary {
+        double sqrt(double x);
+        double pow(double x, double y);
+    }
+
+    @Test
     void voidMethodReturnsWithoutResult() {
         ExampleLibrary lib = load();
         // store_value возвращает void — проверяем, что вызов не падает
