@@ -1,4 +1,43 @@
 # Лабораторная работа № 4. Нативные библиотеки
+README навайбкожено.
+## Как пользоваться решением
+
+Опишите функции в интерфейсе и передайте его в `Native.load(String libraryName, Class<T> type)`.
+Первый аргумент — имя библиотеки для системного загрузчика или полный путь к файлу.
+Класс [Native](src/main/java/org/example/Native.java) и аннотация [NativeName](src/main/java/org/example/NativeName.java) находятся в пакете `org.example`.
+
+```java
+interface Example {
+    double calculate(int a, double b, float c);
+
+    @NativeName("ascii_length")
+    long length(String text);
+}
+```
+
+В задачах Gradle `run` и `test` путь к тестовой библиотеке уже передан в JVM.
+
+```java
+Example library = Native.load(System.getProperty("example.library"), Example.class);
+double result = library.calculate(2, 3.5, 4.0f);
+long length = library.length("Hello");
+```
+
+При загрузке `Native.load` перебирает абстрактные методы интерфейса. Для каждого метода он строит
+`FunctionDescriptor` по типам параметров и результата, ищет функцию по имени метода или значению
+`@NativeName` и сохраняет готовый `MethodHandle`. Динамический прокси при каждом вызове находит
+этот `MethodHandle` по методу и передаёт ему аргументы. У каждой загруженной библиотеки своя таблица методов.
+
+Чтобы вызвать ещё одну функцию, добавьте в интерфейс метод с подходящей сигнатурой.
+Например, для `int64_t identity64(int64_t value)` достаточно добавить `long identity64(long value);`.
+
+### Преобразования и ограничения
+
+- `int`, `long`, `float` и `double` соответствуют `int32_t`, `int64_t`, `float` и `double`. Тип `void` допустим только для результата.
+- Параметр `String` передаётся как `const char *`. Принимаются символы ASCII с кодами от 1 до 127 и пустая строка. Значение `null` недопустимо.
+- Для каждой строки выделяется память с завершающим нулевым байтом. Память освобождается сразу после вызова, поэтому нативная функция не должна сохранять указатель.
+- Возврат строк, произвольные указатели, структуры и функции с переменным числом аргументов не поддерживаются. Время жизни библиотеки управляется автоматически через `Arena.ofAuto()`.
+- Если библиотека или функция не найдена либо тип не поддерживается, `Native.load` выбрасывает `IllegalArgumentException`. Фактическую сигнатуру C проверяет разработчик. Ошибка в типах или порядке параметров может привести к аварийному завершению JVM.
 
 ## Цель
 
@@ -169,19 +208,30 @@ library.length("");      // 0L
 
 В обеих задачах Gradle передаёт JVM параметр `--enable-native-access=ALL-UNNAMED` и абсолютный путь к библиотеке через `System.getProperty("example.library")`. При запуске из IDE используйте задачи Gradle или задайте те же параметры JVM вручную.
 
+### Запуск в PowerShell на Windows
+
+Для JDK 25 x64 можно собрать DLL с помощью TinyCC x64. Распакуйте каталог `tcc` в `build/tools` и выполните команды из корня проекта.
+
+```powershell
+New-Item -ItemType Directory -Force build/native | Out-Null
+.\build\tools\tcc\tcc.exe -shared -rdynamic src/test/native/example.c -o build/native/example.dll
+.\gradlew.bat test run -x buildExample
+```
+
+Флаг `-rdynamic` экспортирует функции DLL. Параметр `-x buildExample` пропускает сборку через Clang. Пока файл `example.c` не менялся и DLL на месте, достаточно последней команды.
+
 ### Демонстрационный вызов
 
 ```bash
 ./gradlew run
 ```
 
-В [Main.java](src/main/java/org/example/Main.java) сигнатура одной функции задана вручную. Программа загружает библиотеку, находит символ `calculate`, создаёт `MethodHandle` и выводит результат вычисления `a + b * c`.
+В [Main.java](src/main/java/org/example/Main.java) программа загружает тестовую библиотеку через `Native.load`, вычисляет `a + b * c` и определяет длину строки.
 
 ```text
 calculate(2, 3.5, 4.0f) = 16.0
+ascii_length("Hello") = 5
 ```
-
-В своём решении определяйте сигнатуру автоматически по методу Java-интерфейса.
 
 | Функция в шаблоне | Что проверить |
 |---|---|
